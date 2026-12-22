@@ -29,6 +29,11 @@
 | **Heavy** *(Default)* | ~5.4M tris, dual shadows, 2-ray SSR, 30-tap GTAO | Flagship handhelds (Snapdragon 8 Gen 2 / 3 / Elite) |
 | **Extreme** | ~11M+ tris, 4K shadows, 2K reflections, 3-ray SSR | Desktop GPUs & flagship SoC torture testing |
 
+## AI & Benchmark Disclaimer
+
+- **AI-Assisted Development:** This project's code, procedural 3D geometry/textures, GLSL shaders, and documentation were generated with the assistance of AI coding tools (Google Antigravity), directed, reviewed, and tested on physical hardware by Kei's Retro Gaming.
+- **Hardware & Browser Variance:** Because PULSEBENCH 3D runs inside browser WebGL 2.0, results depend on browser engine, ANGLE/GPU driver translation, display refresh rate (VSync), and OS power governors. Scores are best used for **same-browser A/B comparisons** (such as Stock vs PULSE / AutoTDP profiles or thermal throttling behavior over time) rather than direct comparison against native Vulkan benchmarks.
+
 ---
 
-Created for **[Kei's Retro Gaming](https://youtube.com/@keiretrogaming)**.
+Created by **[Kei's Retro Gaming](https://youtube.com/@keiretrogaming)**.
