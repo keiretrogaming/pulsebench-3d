@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PULSEBENCH — GPU, CPU &amp; SoC Benchmark</title>
+  <meta name="description" content="Browser benchmark for GPUs, CPUs and both together. Fixed render sizes, repeated passes, and side-by-side comparisons that say when a gap is only noise." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="PulseBench: GPU, CPU &amp; SoC benchmark in your browser" />
+  <meta property="og:description" content="Nothing to install and nothing is uploaded. Repeated passes show which differences are real and which are noise." />
+  <!--__SITE_META__-->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect x='3' y='3' width='30' height='30' rx='7.5' fill='%230c0f15' stroke='%23e29b61' stroke-width='2'/%3E%3Cpolyline points='7,19 12,19 15,11 19,25 22,16 25,19 29,19' fill='none' stroke='%23e29b61' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <style>/*__INLINE_CSS__*/</style>
+  <script>/*__INLINE_JS__*/</script>
+</head>
+<body>
+  <!-- In-flow App Shell prevents content-sized preview iframes from ever collapsing to a sliver -->
+  <div id="app-shell">
+    <!-- Full-bleed WebGL Stage -->
+    <div id="stage">
+      <canvas id="gl-canvas"></canvas>
+
+      <!-- CPU Isolation Lock Metrology Overlay (Compact 4-column bar strip so 3D copper rig stays 100% visible!) -->
+      <div id="cpu-lab-overlay" class="cpu-lab-overlay" aria-live="polite">
+        <div class="cpu-lab-card">
+          <div class="cpu-lab-head">
+            <span class="cpu-lab-badge"><i class="cpu-lab-dot"></i>CPU TEST · 3D PAUSED</span>
+            <span id="cpu-lab-phase" class="cpu-lab-phase">MULTI-CORE WASM</span>
+          </div>
+          <div class="cpu-lab-submetrics">
+            <span>INT64 <strong id="cpu-lab-int">0.0 GOPS</strong></span>
+            <span>FP64 <strong id="cpu-lab-fp">0.00 GFLOPS</strong></span>
+            <span>4MB LATENCY <strong id="cpu-lab-lat">0.0 ns</strong></span>
+          </div>
+          <div id="cpu-thread-grid" class="cpu-thread-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Minimal B-Roll Corner Controls (visible only when HUD is hidden) -->
+    <div id="broll-fps-pill" class="broll-fps-pill">
+      <strong id="broll-fps-val" style="color:#e29b61">0.0 FPS</strong>
+      <span id="broll-ms-val" style="color:#96a2b5">0.0 ms</span>
+    </div>
+    <div id="broll-controls" class="broll-controls">
+      <button class="broll-chip" type="button" data-cam-preset="free" title="Free Orbit [0]">Free</button>
+      <button class="broll-chip" type="button" data-cam-preset="c1" title="Shot 1 [1]">C1</button>
+      <button class="broll-chip" type="button" data-cam-preset="c2" title="Shot 2 [2]">C2</button>
+      <button class="broll-chip" type="button" data-cam-preset="c3" title="Shot 3 [3]">C3</button>
+      <button class="broll-chip" type="button" data-cam-preset="c4" title="Shot 4 [4]">C4</button>
+      <button class="broll-chip" type="button" data-cam-preset="c5" title="Shot 5 [5]">C5</button>
+      <button id="broll-fps-toggle" class="broll-chip" type="button">FPS Pill</button>
+      <button id="broll-cam-toggle" class="broll-chip" type="button">5-Shot Cut: OFF</button>
+      <button id="broll-show-hud" class="broll-chip active" type="button">Show HUD</button>
+    </div>
+
+    <!-- Floating Precision Studio HUD Layer -->
+    <div class="hud-layer">
+      <div class="top-stack">
+        <!-- Top Studio Header Plinth -->
+        <header class="top-bar">
+          <div class="brand">
+            <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+              <rect x="2.5" y="2.5" width="31" height="31" rx="7.5" stroke="#e29b61" stroke-width="1.8" fill="rgba(226,155,97,0.1)" />
+              <polyline points="7,19 11.5,19 14.8,10.5 18.8,25.5 22.2,15.5 25,19 29,19" stroke="#e29b61" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div class="brand-text">
+              <h1 id="brand-title" class="brand-title">PULSEBENCH</h1>
+              <span id="brand-sub" class="brand-sub">WEBGL 2 GPU · PBR + SSR + GTAO</span>
+            </div>
+          </div>
+
+          <!-- Unified Suite Mode Switcher: GPU | CPU | SoC Contention -->
+          <div id="suite-switcher" class="suite-switcher hide-during-run" role="tablist" aria-label="Benchmark Suite Mode">
+            <button class="suite-tab active" type="button" data-suite-mode="gpu" role="tab" aria-selected="true" title="GPU test: 3D rendering">GPU</button>
+            <button class="suite-tab" type="button" data-suite-mode="cpu" role="tab" aria-selected="false" title="CPU test: WebAssembly math">CPU</button>
+            <button class="suite-tab" type="button" data-suite-mode="soc" role="tab" aria-selected="false" title="SoC test: CPU and GPU at the same time">SoC</button>
+          </div>
+
+          <!-- Idle Hardware Pipeline Strip -->
+          <div class="hw-strip">
+            <div class="hw-item"><span id="hw-chip-k">GPU:</span><strong id="hw-gpu">Detecting…</strong></div>
+            <span class="hw-dot">·</span>
+            <div class="hw-item"><strong id="hw-res">1080p · 1920×1080</strong></div>
+            <span class="hw-dot">·</span>
+            <div class="hw-item"><strong id="hw-tris" style="color:#e29b61">-- TRIS</strong></div>
+            <span class="hw-dot">·</span>
+            <div class="hw-item"><span id="hw-version"></span></div>
+          </div>
+
+          <!-- Active Cinema Benchmark Run Status (Replaces hw-strip during run) -->
+          <div class="cinema-status" aria-live="polite">
+            <span class="cinema-pulse-dot"></span>
+            <span id="run-act-label" class="cinema-act">SHOT 1/5 · 3/4 STUDIO ESTABLISHING</span>
+            <span id="run-timer-label" class="cinema-timer">30s LEFT · 0%</span>
+          </div>
+
+          <div class="top-actions" id="top-actions-group">
+            <button id="btn-compare" class="btn hide-during-run" type="button" title="Compare saved runs side-by-side">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <rect x="3" y="4" width="7" height="16" rx="1.5" />
+                <rect x="14" y="4" width="7" height="16" rx="1.5" />
+              </svg>
+              <span class="btn-label-hide-sm">Compare A/B</span>
+              <span id="compare-count" class="btn-badge">0</span>
+            </button>
+            <button id="btn-export-png" class="btn hide-during-run" type="button" title="Export 1600×900 dark-studio PNG Scorecard">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M12 3v12m0 0l-4-4m4 4l4-4" />
+                <path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+              </svg>
+              <span class="btn-label-hide-sm">Export PNG</span>
+            </button>
+            <button id="btn-hide-hud" class="btn" type="button" title="Clean B-Roll mode (Press H)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94" />
+                <path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+              <span class="btn-label-hide-sm">Hide HUD</span>
+            </button>
+            <button id="btn-tour" class="btn btn-icon-only hide-during-run" type="button" aria-label="Quick Guide Tour" title="Open 4-Step Benchmark Suite Guide">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9.5" />
+                <path d="M9.4 9.3a2.7 2.7 0 015.1 1c0 1.8-2.5 2.3-2.5 3.8" />
+                <circle cx="12" cy="17.3" r="0.6" fill="currentColor" />
+              </svg>
+            </button>
+            <button id="btn-fullscreen" class="btn btn-icon-only" type="button" aria-label="Toggle Fullscreen" title="Toggle Fullscreen / Expand View">
+              <svg id="icon-fullscreen-enter" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3" />
+              </svg>
+              <svg id="icon-fullscreen-exit" aria-hidden="true" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 3v3a2 2 0 01-2 2H3m18 0h-3a2 2 0 01-2-2V3m0 18v-3a2 2 0 012-2h3M3 16h3a2 2 0 012 2v3" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Integrated 2px Copper Progress Hairline -->
+          <div class="top-progress-track">
+            <div id="run-progress-fill" class="top-progress-fill"></div>
+          </div>
+        </header>
+
+        <!-- Clickable Idle Macro Camera Angle Switcher (Adapts labels to GPU mainboard vs CPU copper rig) -->
+        <div id="cam-pill-bar" class="cam-pill-bar hide-during-run" aria-label="Inspection Camera Angles">
+          <span class="cam-pill-tag">CAM</span>
+          <button class="cam-chip active" type="button" data-cam-preset="free" title="Free Turntable Orbit [0]">Free</button>
+          <button id="cam-pill-c1" class="cam-chip" type="button" data-cam-preset="c1" title="Camera Preset 1 [1]">1 · Hero</button>
+          <button id="cam-pill-c2" class="cam-chip" type="button" data-cam-preset="c2" title="Camera Preset 2 [2]">2 · Plexi</button>
+          <button id="cam-pill-c3" class="cam-chip" type="button" data-cam-preset="c3" title="Camera Preset 3 [3]">3 · Die</button>
+          <button id="cam-pill-c4" class="cam-chip" type="button" data-cam-preset="c4" title="Camera Preset 4 [4]">4 · Fins</button>
+          <button id="cam-pill-c5" class="cam-chip" type="button" data-cam-preset="c5" title="Camera Preset 5 [5]">5 · Top</button>
+        </div>
+      </div>
+
+      <!-- Floating Frosted-Glass Render & Stress Popover -->
+      <div id="config-popover" class="config-popover" role="dialog" aria-label="Benchmark Configuration">
+        <!-- GPU / SoC section: test type -->
+        <div id="pop-sec-test" class="pop-section">
+          <div class="pop-head">
+            <span>TEST TYPE</span>
+            <strong id="pop-test-summary">Uncapped</strong>
+          </div>
+          <div class="seg-grid cols-2">
+            <button class="seg-btn active" type="button" data-test-mode="uncapped">Uncapped</button>
+            <button class="seg-btn" type="button" data-test-mode="onscreen">On-screen</button>
+          </div>
+          <div id="pop-test-desc" class="pop-desc"></div>
+        </div>
+
+        <!-- GPU / SoC section: resolution -->
+        <div id="pop-sec-res" class="pop-section">
+          <div class="pop-head">
+            <span>RENDER RESOLUTION</span>
+            <strong id="pop-res-summary">1080p Locked · 1920×1080</strong>
+          </div>
+          <div id="seg-res-mode" class="seg-grid cols-5">
+            <button class="seg-btn" type="button" data-res-mode="720p">720p</button>
+            <button class="seg-btn active" type="button" data-res-mode="1080p">1080p</button>
+            <button class="seg-btn" type="button" data-res-mode="1440p">1440p</button>
+            <button class="seg-btn" type="button" data-res-mode="4k">4K</button>
+            <button class="seg-btn" type="button" data-res-mode="native">Native</button>
+          </div>
+          <div id="pop-res-desc" class="pop-desc"></div>
+
+          <!-- Fine % Resolution Scale (Only visible when 'Native' resolution mode is selected) -->
+          <div id="native-scale-wrap" class="native-scale-wrap" style="display:none">
+            <div class="pop-head" style="margin-top:4px">
+              <span>NATIVE VIEWPORT SCALE</span>
+              <strong id="pop-scale-summary">100% · 1920×1080</strong>
+            </div>
+            <div id="seg-scale" class="seg-grid cols-6">
+              <button class="seg-btn" type="button" data-scale="50">50%</button>
+              <button class="seg-btn" type="button" data-scale="75">75%</button>
+              <button class="seg-btn active" type="button" data-scale="100">100%</button>
+              <button class="seg-btn" type="button" data-scale="125">125%</button>
+              <button class="seg-btn" type="button" data-scale="150">150%</button>
+              <button class="seg-btn" type="button" data-scale="200">200%</button>
+            </div>
+            <input id="scale-slider" class="pop-slider" type="range" min="50" max="200" step="5" value="100" aria-label="Fine native resolution scale" />
+          </div>
+        </div>
+
+        <!-- CPU section: worker threads and viewport -->
+        <div id="pop-sec-cpu" class="pop-section" style="display:none">
+          <div class="pop-head">
+            <span>CPU WORKER THREADS (WASM)</span>
+            <strong id="pop-threads-summary">Auto (8 Threads)</strong>
+          </div>
+          <div id="seg-cpu-threads" class="seg-grid cols-5">
+            <button class="seg-btn active" type="button" data-cpu-threads="0">Auto</button>
+            <button class="seg-btn" type="button" data-cpu-threads="1">1T</button>
+            <button class="seg-btn" type="button" data-cpu-threads="2">2T</button>
+            <button class="seg-btn" type="button" data-cpu-threads="4">4T</button>
+            <button class="seg-btn" type="button" data-cpu-threads="8">8T</button>
+          </div>
+          <input id="cpu-threads-slider" class="pop-slider" type="range" min="1" max="16" step="1" value="8" aria-label="Manual WebAssembly worker thread count" />
+
+          <div class="pop-head" style="margin-top:6px">
+            <span>3D VIEWPORT DURING CPU RUN</span>
+            <strong id="pop-cpu-view-summary">Lab Lock (3D paused)</strong>
+          </div>
+          <div id="seg-cpu-viewport" class="seg-grid cols-2">
+            <button class="seg-btn active" type="button" data-cpu-view="lock0">Lab Lock (3D paused)</button>
+            <button class="seg-btn" type="button" data-cpu-view="live15">Live 3D (15 FPS)</button>
+          </div>
+          <div id="pop-cpu-view-desc" class="pop-desc"></div>
+        </div>
+
+        <!-- 3D Hardware Geometry / GPU Stress Preset -->
+        <div class="pop-section">
+          <div class="pop-head">
+            <span id="pop-tier-heading">GPU STRESS PRESET</span>
+            <strong id="pop-tier-summary"></strong>
+          </div>
+          <div id="seg-tier" class="seg-grid cols-4">
+            <button class="seg-btn" type="button" data-tier="lite">Lite</button>
+            <button class="seg-btn" type="button" data-tier="standard">Std</button>
+            <button class="seg-btn active" type="button" data-tier="heavy">Heavy</button>
+            <button class="seg-btn" type="button" data-tier="extreme">Extreme</button>
+          </div>
+          <div id="pop-tier-desc" class="pop-desc"></div>
+        </div>
+
+        <div class="pop-section">
+          <div class="pop-head">
+            <span>LENGTH OF ONE PASS</span>
+            <strong id="pop-dur-summary">30s Standard Pass</strong>
+          </div>
+          <div id="seg-duration" class="seg-grid cols-3"></div>
+          <div class="pop-head" style="margin-top:6px">
+            <span>PASSES</span>
+            <strong id="pop-passes-summary"></strong>
+          </div>
+          <div class="seg-grid cols-3">
+            <button class="seg-btn" type="button" data-passes="1">1</button>
+            <button class="seg-btn active" type="button" data-passes="3">3</button>
+            <button class="seg-btn" type="button" data-passes="5">5</button>
+          </div>
+          <div id="pop-passes-desc" class="pop-desc"></div>
+        </div>
+
+        <div class="pop-section">
+          <div class="pop-head">
+            <span>INSPECTION CAMERA [KEYS 0–5]</span>
+            <strong id="pop-cam-summary">Free Turntable Orbit</strong>
+          </div>
+          <div class="seg-grid cols-6">
+            <button class="seg-btn active" type="button" data-cam-preset="free">Free</button>
+            <button class="seg-btn" type="button" data-cam-preset="c1">C1</button>
+            <button class="seg-btn" type="button" data-cam-preset="c2">C2</button>
+            <button class="seg-btn" type="button" data-cam-preset="c3">C3</button>
+            <button class="seg-btn" type="button" data-cam-preset="c4">C4</button>
+            <button class="seg-btn" type="button" data-cam-preset="c5">C5</button>
+          </div>
+        </div>
+
+        <div class="pop-footer">
+          <button id="btn-auto-sway" class="btn" style="height:31px;font-size:11.5px" type="button">Auto-Sway: ON</button>
+          <button id="btn-reset-cam" class="btn" style="height:31px;font-size:11.5px" type="button">Reset Camera [R]</button>
+        </div>
+        <a id="download-copy" class="pop-desc download-copy" href="./index.html" download="pulsebench.html" hidden>Download this page to run it offline</a>
+      </div>
+
+      <!-- Bottom Frameless Precision Instrument Plinth -->
+      <div class="bottom-zone">
+        <section class="bottom-dock" aria-label="Benchmark telemetry and controls">
+          <!-- Zone 1: Frameless Tabular Telemetry (Adapts dynamically to GPU / CPU / SoC) -->
+          <div id="telemetry-strip-box" class="telemetry-strip">
+            <div class="fps-hero">
+              <span id="val-fps" class="fps-hero-val">0.0</span>
+              <span id="val-hero-unit" class="fps-hero-unit">FPS</span>
+            </div>
+            <div class="stat-col-sep"></div>
+            <div class="stat-pair-grid">
+              <div class="stat-col">
+                <span id="tile-1-label" class="stat-k">1% LOW</span>
+                <span id="val-1pct" class="stat-v">0.0</span>
+              </div>
+              <div class="stat-col">
+                <span id="tile-2-label" class="stat-k">0.1% LOW</span>
+                <span id="val-01pct" class="stat-v">0.0</span>
+              </div>
+              <div class="stat-col-sep hide-compact"></div>
+              <div class="stat-col hide-compact">
+                <span id="tile-3-label" class="stat-k">FRAME</span>
+                <span id="val-frame-ms" class="stat-v">0.0 ms</span>
+              </div>
+              <div class="stat-col hide-landscape-xs">
+                <span id="tile-5-label" class="stat-k">SCORE</span>
+                <span id="val-score" class="stat-v">0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Zone 2: Flush Live Frame-Time / CPU Throughput Oscilloscope -->
+          <div class="osc-wrap">
+            <span id="osc-live-tag" class="osc-tag">FRAME TIME (ms)</span>
+            <canvas id="osc-canvas"></canvas>
+          </div>
+
+          <!-- Zone 3: Tactile Workload Rail + Config Trigger -->
+          <div class="controls-rail">
+            <div id="workload-seg-box" class="workload-seg" role="tablist" aria-label="Benchmark Workload"></div>
+
+            <button id="btn-config-popover" class="config-trigger" type="button" aria-expanded="false" title="Test type, resolution, detail, threads and passes">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e29b61" stroke-width="2" stroke-linecap="round">
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="18" x2="20" y2="18" />
+                <circle cx="9" cy="6" r="2" fill="#e29b61" />
+                <circle cx="15" cy="12" r="2" fill="#e29b61" />
+                <circle cx="10" cy="18" r="2" fill="#e29b61" />
+              </svg>
+              <span id="config-trigger-label">Heavy · 1080p · 3×30s</span>
+            </button>
+          </div>
+
+          <!-- Zone 4: Brushed-Copper Primary Action -->
+          <button id="btn-run" class="btn btn-copper run-cta" type="button">
+            <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20" /></svg>
+            <span class="lbl-full">RUN GPU BENCH</span><span class="lbl-short">RUN GPU</span>
+          </button>
+        </section>
+      </div>
+    </div>
+
+    <!-- 4-Step Interactive UI Spotlight Tour -->
+    <div id="tour-overlay" class="tour-overlay" role="dialog" aria-modal="true" aria-label="PULSEBENCH Quick Guide">
+      <div id="tour-ring" class="tour-ring"></div>
+      <div id="tour-card" class="tour-card">
+        <div class="tour-head">
+          <span id="tour-step-tag" class="tour-step-tag">STEP 1 OF 4 · QUICK GUIDE</span>
+          <button id="tour-skip" class="tour-skip-btn" type="button" aria-label="Skip intro guide">Skip ✕</button>
+        </div>
+        <h3 id="tour-title" class="tour-title">Unified GPU, CPU &amp; SoC Suite</h3>
+        <p id="tour-body" class="tour-body"></p>
+        <div class="tour-foot">
+          <div style="display:flex;align-items:center;gap:8px">
+            <button id="tour-skip-bottom" class="btn" style="height:30px;padding:0 11px;font-size:11.5px" type="button">Skip Tour</button>
+            <div id="tour-dots" class="tour-dots"></div>
+          </div>
+          <div class="tour-nav">
+            <button id="tour-prev" class="btn" style="height:30px;padding:0 10px;font-size:11.5px" type="button">Back</button>
+            <button id="tour-next" class="btn btn-copper" style="height:30px;padding:0 13px;font-size:11.5px" type="button">Next →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Post-Run Telemetry Sheet Modal -->
+    <div id="result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Benchmark Scorecard">
+      <div class="modal" tabindex="-1">
+        <div class="modal-header">
+          <div class="modal-title">
+            <h2 id="result-modal-heading">BENCHMARK COMPLETE</h2>
+            <span id="result-subtitle"></span>
+            <span id="result-conditions"></span>
+          </div>
+          <button id="result-close" class="btn" type="button">Close</button>
+        </div>
+        <div class="modal-body">
+          <div id="result-vsync-banner" class="vsync-alert-banner" style="display:none">
+            <div class="vsync-alert-copy">
+              <strong id="result-vsync-title"></strong>
+              <span id="result-vsync-desc"></span>
+            </div>
+            <button id="btn-rerun-uncapped" class="btn btn-copper rerun-uncapped-btn" type="button">Save &amp; Re-Run Uncapped →</button>
+          </div>
+          <div id="result-notices" class="result-notices" style="display:none"></div>
+
+          <div class="result-top-grid">
+            <div class="result-score-box">
+              <img id="result-thumb" class="result-thumb" alt="Captured 3D hardware benchmark frame" />
+              <div>
+                <div id="result-hero-label" class="stat-card-label">SCORE</div>
+                <div id="result-score" class="result-score-num">0</div>
+                <div id="result-eff-preview" style="font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);margin-top:6px"></div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px;min-width:0">
+              <div id="result-metrics" class="result-metrics-strip"></div>
+
+              <!-- Interactive Dual Post-Run Telemetry Chart -->
+              <div class="result-chart-card">
+                <div class="result-chart-head">
+                  <span id="result-chart-title" class="stat-card-label"></span>
+                  <div class="seg-grid" style="display:inline-flex;padding:2px;gap:3px;flex-shrink:0">
+                    <button id="res-tab-primary" class="seg-btn result-chart-tab active" style="height:24px;padding:0 9px;font-size:10.5px" type="button" data-res-chart="primary">Frame Time</button>
+                    <button id="res-tab-secondary" class="seg-btn result-chart-tab" style="height:24px;padding:0 9px;font-size:10.5px" type="button" data-res-chart="secondary">FPS Over Time</button>
+                  </div>
+                </div>
+                <canvas id="result-chart-canvas"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="input-row cols-4-inputs">
+            <div class="field">
+              <label for="result-label">RUN LABEL (SCORECARD TITLE)</label>
+              <input id="result-label" type="text" placeholder="e.g. AYN Odin 3 — PULSE AutoTDP 70%" />
+            </div>
+            <div class="field">
+              <label id="result-gpu-label" for="result-gpu">GPU / SoC CHIP</label>
+              <input id="result-gpu" type="text" placeholder="e.g. Snapdragon 8 Elite / Adreno 830" />
+            </div>
+            <div class="field">
+              <label for="result-watts">AVG POWER (W)</label>
+              <input id="result-watts" type="number" step="0.1" min="0.5" max="900" placeholder="e.g. 9.2" />
+            </div>
+            <div class="field">
+              <label for="result-notes">NOTES (OPTIONAL)</label>
+              <input id="result-notes" type="text" placeholder="e.g. PULSE profile, 22°C ambient" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button id="result-png" class="btn" type="button">Download 1600×900 PNG</button>
+            <button id="result-json" class="btn" type="button">Export JSON</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button id="result-compare" class="btn" type="button">Save &amp; Compare A/B</button>
+            <button id="result-save" class="btn btn-copper" type="button">Save Run</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Side-by-Side A/B Run Comparison Modal -->
+    <div id="compare-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="A/B Run Comparison">
+      <div class="modal" tabindex="-1">
+        <div class="modal-header">
+          <div class="modal-title">
+            <h2>SIDE-BY-SIDE A/B COMPARISON</h2>
+            <span>Compare two runs, for example before and after a tuning change</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <div id="compare-mode-filter" class="seg-grid cols-4" style="display:inline-grid;min-width:176px">
+              <button class="seg-btn active" style="height:28px;font-size:10.5px;padding:0 7px" type="button" data-cmp-filter="all">All</button>
+              <button class="seg-btn" style="height:28px;font-size:10.5px;padding:0 7px" type="button" data-cmp-filter="gpu">GPU</button>
+              <button class="seg-btn" style="height:28px;font-size:10.5px;padding:0 7px" type="button" data-cmp-filter="cpu">CPU</button>
+              <button class="seg-btn" style="height:28px;font-size:10.5px;padding:0 7px" type="button" data-cmp-filter="soc">SoC</button>
+            </div>
+            <button id="btn-import-json" class="btn" type="button">Import JSON</button>
+            <input id="import-json-input" type="file" accept=".json,application/json" style="display:none" />
+            <button id="btn-load-demo-ab" class="btn" type="button">Load Sample A/B</button>
+            <button id="compare-close" class="btn" type="button">Close</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <div class="compare-selectors">
+            <div id="picker-wrap-a" class="custom-picker run-a">
+              <div class="stat-card-label" style="color:#e29b61">RUN A · BASELINE (COPPER)</div>
+              <button id="picker-btn-a" class="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span id="picker-label-a">Select baseline run…</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9" /></svg>
+              </button>
+              <div id="picker-menu-a" class="picker-menu" role="listbox"></div>
+            </div>
+
+            <div id="picker-wrap-b" class="custom-picker run-b">
+              <div class="stat-card-label" style="color:#58c4dd">RUN B · COMPARISON (CYAN)</div>
+              <button id="picker-btn-b" class="picker-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span id="picker-label-b">Select comparison run…</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9" /></svg>
+              </button>
+              <div id="picker-menu-b" class="picker-menu" role="listbox"></div>
+            </div>
+          </div>
+
+          <div id="compare-empty" style="display:none;flex-direction:column;align-items:center;gap:10px;padding:24px;border:1px dashed var(--border-strong);border-radius:10px;text-align:center">
+            <div style="font-weight:700;font-size:14px">No matching runs in this filter yet</div>
+            <div style="color:var(--text-muted);max-width:480px">
+              Run and save two benchmarks, import JSON runs from another device, or click <strong>Load Sample A/B</strong> above to see how a comparison looks with made-up numbers.
+            </div>
+          </div>
+
+          <div id="compare-content" style="display:flex;flex-direction:column;gap:12px">
+            <div id="compare-parity-banner" class="parity-banner"></div>
+
+            <div class="stat-card-label">RUN B COMPARED WITH RUN A</div>
+            <div id="delta-strip" class="delta-strip"></div>
+
+            <div class="compare-visual-grid">
+              <div id="compare-bars" class="compare-bars"></div>
+              <div class="compare-chart-box">
+                <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted)">
+                  <span id="compare-chart-heading"></span>
+                  <span><span style="color:#e29b61">━ Run A</span> &nbsp;<span style="color:#58c4dd">━ Run B</span></span>
+                </div>
+                <canvas id="compare-canvas"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="stat-card-label" style="margin-bottom:7px">SAVED RUN LIBRARY (STORED LOCALLY IN BROWSER)</div>
+            <div id="saved-runs-list" class="saved-list"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <span style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">
+            Tip: Tag avg watts (W) on each run to unlock FPS/Watt &amp; GOPS/Watt efficiency comparisons.
+          </span>
+          <button id="btn-export-ab-png" class="btn btn-copper" type="button">Export A/B PNG Scorecard (1600×900)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="startup-error" class="startup-error" role="alert" style="display:none">
+      <h2>PULSEBENCH CANNOT START</h2>
+      <p id="startup-error-text"></p>
+    </div>
+    <noscript><div class="startup-error"><h2>PULSEBENCH NEEDS JAVASCRIPT</h2><p>Turn on JavaScript for this page and reload it.</p></div></noscript>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </div>
+</body>
+</html>

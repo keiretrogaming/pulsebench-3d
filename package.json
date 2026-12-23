@@ -1,0 +1,21 @@
+{
+  "name": "pulsebench-3d",
+  "version": "2.0.0",
+  "private": true,
+  "description": "GPU, CPU and SoC benchmark in one HTML file",
+  "homepage": "https://keiretrogaming.github.io/pulsebench-3d/",
+  "main": "index.html",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@rollup/plugin-node-resolve": "16.1.0",
+    "@rollup/plugin-terser": "1.1.0",
+    "rollup": "5.2.0"
+  }
+}
